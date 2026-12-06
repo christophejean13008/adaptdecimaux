@@ -53,14 +53,35 @@ label{font-size:15px}
 .ops{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 #msg{min-height:1.5em;color:var(--zero);font-size:15px;margin-top:8px}
 .hint{font-size:14px;color:var(--soft);margin:10px 0 0}
+.views{display:inline-flex;border:1px solid var(--line);border-radius:12px;overflow:hidden;margin:4px 0}
+.views button{border:0;border-radius:0;background:transparent}
+.views button[aria-pressed=true]{background:var(--cap);color:#fff}
+.scroll{overflow-x:auto}
+#tab{margin-top:14px}
+#tab table{border-collapse:collapse;width:100%;min-width:520px;table-layout:fixed;color:#1d1d1d;background:#fff}
+#tab th,#tab td{border:2px solid #333;text-align:center}
+#tab th{background:#f3c6c1;font-weight:600;font-size:clamp(13px,1.8vw,20px);padding:8px 4px;line-height:1.15}
+#tab td{font-weight:800;font-size:clamp(26px,5vw,52px);height:1.8em}
+#tab .cm{width:5%}
+#tab td.cm{vertical-align:bottom;padding-bottom:.15em}
+#tab .z{color:var(--zero)}
+#fb{min-height:1.5em;font-weight:600;margin-top:8px}
+#fb.ok{color:#1e8a4c}#fb.ko{color:var(--zero)}
+input.op{width:13em}
 @media(prefers-reduced-motion:reduce){#strip,.zero,#eq .res{transition:none}}
 </style>
 </head>
 <body>
 <main>
 <h1>Glisse-nombre</h1>
+<div class="views" role="group" aria-label="Affichage">
+  <button type="button" data-v="g" aria-pressed="true">Glisse-nombre</button>
+  <button type="button" data-v="t" aria-pressed="false">Tableau</button>
+  <button type="button" data-v="b" aria-pressed="false">Les deux</button>
+</div>
 <div id="eq" aria-live="polite"></div>
 <div id="wrap"><div id="stage"></div></div>
+<div id="tab" class="scroll" hidden></div>
 <div id="msg" role="status"></div>
 
 <div class="panel">
@@ -72,6 +93,19 @@ label{font-size:15px}
       <button type="button" id="reset">Revenir au départ</button>
     </form>
     <p class="hint">Virgule ou point acceptés. On peut aussi faire glisser la bande à la souris ou au doigt, ou utiliser les flèches ← → du clavier.</p>
+  </div>
+  <div class="box">
+    <h2>Écrire une opération</h2>
+    <form id="fo" class="row">
+      <input type="text" id="op" class="op" placeholder="38,24 : 10 =" aria-label="Opération" autocomplete="off">
+      <button class="main" type="submit">Valider</button>
+    </form>
+    <form id="fa" class="row" style="margin-top:8px">
+      <input type="text" id="ans" inputmode="decimal" placeholder="Ta réponse" aria-label="Ta réponse" autocomplete="off" disabled>
+      <button type="submit" id="chk" disabled>Vérifier</button>
+    </form>
+    <div id="fb" aria-live="polite"></div>
+    <p class="hint">Signes acceptés : × x * pour multiplier, : ÷ / pour diviser, par 10, 100, 1 000…</p>
   </div>
   <div class="box">
     <h2>Opérations</h2>
@@ -129,7 +163,7 @@ function parse(str){
   if(b)pmin=-b.length;
   return {d,pmax,pmin};
 }
-function digitAt(q,sh){return num.d[q-sh]}
+function digitAt(q,sh,o=num){return o.d[q-sh]}
 function range(sh){return [Math.max(num.pmax+sh,0),Math.min(num.pmin+sh,0)]}
 // chiffres significatifs du résultat (sans zéros inutiles)
 function sig(sh){
@@ -139,6 +173,7 @@ function sig(sh){
   while(lo<0&&v(lo)===0)lo++;
   return [hi,lo];
 }
+function canon(o){let a='',b='';for(let q=o.pmax;q>=0;q--)a+=o.d[q]??0;for(let q=-1;q>=o.pmin;q--)b+=o.d[q]??0;return a+','+b}
 function fmt(sh){
   const [hi,lo]=sig(sh);let a='',b='';
   for(let q=hi;q>=0;q--)a+=digitAt(q,sh)??0;
@@ -205,8 +240,23 @@ function showEq(withRes){
   if(op===0){eq.innerHTML=`<span>${fmt(s0)}</span>`;return}
   eq.innerHTML=`${fmt(s0)} ${op>0?'×':'÷'} ${factor(op)} <span class="res${withRes?' on':''}">= ${fmt(s)}</span>`;
 }
+function renderTable(withRes){
+  const tab=$('tab');if(!num){tab.innerHTML='';return}
+  const qs=[];for(let q=I-1;q>=-D;q--)qs.push(q);
+  const row=(sh,show,red)=>{
+    if(!show)return '<tr>'+qs.map(q=>'<td></td>'+(q===0?'<td class="cm"></td>':'')).join('')+'</tr>';
+    const [hi,lo]=sig(sh);
+    return '<tr>'+qs.map(q=>{
+      let c='';if(q<=hi&&q>=lo){const d=digitAt(q,sh);c=d===undefined?(red?'<span class="z">0</span>':'0'):d}
+      return `<td>${c}</td>`+(q===0?`<td class="cm">${lo<0?',':''}</td>`:'');
+    }).join('')+'</tr>';
+  };
+  tab.innerHTML='<table><thead><tr>'+qs.map(q=>`<th>${NAMES[q].replace('\n',' ').toLowerCase()}</th>`+(q===0?'<th class="cm"></th>':'')).join('')+'</tr></thead><tbody>'
+    +row(s0,true,false)+row(s,withRes&&s!==s0,$('zeros').checked)+'</tbody></table>';
+}
 function settled(){
-  busy=false;decorate();
+  if(!busy)return;
+  busy=false;decorate();renderTable(true);
   const r=eq.querySelector('.res');if(r)r.classList.add('on');
   lock(false);
 }
@@ -219,10 +269,11 @@ function shift(k,from){
   msg.textContent='';
   const t=s+k;
   if(t<sMin()||t>sMax()){msg.textContent='Le résultat ne tient pas dans le tableau : ajoute des colonnes.';return}
-  s0=from??s; s=t; pending=null;
-  hideZeros();showEq(false);lock(true);
+  s0=from??s; s=t; pending=null; endQuiz();
+  hideZeros();showEq(false);lock(true);renderTable(false);
   place(s,true);
-  if(matchMedia('(prefers-reduced-motion: reduce)').matches)settled();
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches||wrap.hidden)settled();
+  else setTimeout(settled,1500);
 }
 function setNumber(str,keepMsg){
   const n=parse(str);
@@ -230,7 +281,7 @@ function setNumber(str,keepMsg){
   if(n.pmax>I-1||n.pmin<-D){msg.textContent=`Ce nombre ne tient pas dans le tableau (${I} colonnes entières, ${D} décimales).`;return false}
   if(!keepMsg)msg.textContent='';
   num=n;s=s0=0;pending=null;
-  fillStrip();hideZeros();place(0,false);decorate();showEq();lock(false);
+  fillStrip();hideZeros();place(0,false);decorate();showEq();lock(false);renderTable(false);endQuiz();
   return true;
 }
 
@@ -258,7 +309,7 @@ function down(e){
 $('f').addEventListener('submit',e=>{e.preventDefault();setNumber($('num').value)});
 $('reset').onclick=()=>{if(!num)return;const from=s;if(from===0)return;shift(-from,from)};
 $('ops').onclick=e=>{const b=e.target.closest('button');if(b&&!busy)shift(+b.dataset.k)};
-$('zeros').onchange=()=>{hideZeros();decorate()};
+$('zeros').onchange=()=>{hideZeros();decorate();renderTable(!busy)};
 function resize(){
   const ni=+$('ci').value,nd=+$('cd').value,cur=num?fmt(s):'4,285';
   I=ni;D=nd;build();
@@ -282,20 +333,51 @@ $('ex').onclick=()=>{
     if(!n||n.pmax>I-1||n.pmin<-D)continue;
     const k=[1,2,3,-1,-2,-3][Math.floor(Math.random()*6)];
     if(k< -D-n.pmin||k>I-1-n.pmax)continue;
-    msg.textContent='';
-    num=n;s=s0=0;fillStrip();hideZeros();place(0,false);decorate();
-    $('num').value=fmt(0);
-    pending=k;
-    eq.innerHTML=`${fmt(0)} ${k>0?'×':'÷'} ${factor(k)} <span class="q">= ?</span>`;
-    lock(false);
+    startPending(n,k);
     return;
   }
 };
-$('show').onclick=()=>{if(pending!==null&&!busy)shift(pending)};
+$('show').onclick=()=>{if(pending!==null&&!busy){endQuiz();shift(pending)}};
+function startPending(n,k){
+  msg.textContent='';
+  num=n;s=s0=0;fillStrip();hideZeros();place(0,false);decorate();
+  $('num').value=fmt(0);
+  pending=k;
+  eq.innerHTML=`${fmt(0)} ${k>0?'×':'÷'} ${factor(k)} <span class="q">= ?</span>`;
+  lock(false);renderTable(false);
+  $('ans').disabled=$('chk').disabled=false;$('ans').value='';$('fb').textContent='';$('fb').className='';
+}
+function endQuiz(){$('ans').disabled=$('chk').disabled=true}
+$('fo').addEventListener('submit',e=>{
+  e.preventDefault();if(busy)return;
+  const m=$('op').value.replace(/[\s\u202f\u00a0]/g,'').match(/^([\d.,]+)([x×*:÷\/])(\d+)=?\??$/i);
+  if(!m){msg.textContent='Écris une opération comme 38,24 : 10 = ou 4,285 × 100 =';return}
+  const f=m[3];
+  if(!/^10{1,6}$/.test(f)){msg.textContent='On peut seulement multiplier ou diviser par 10, 100, 1 000…';return}
+  const n=parse(m[1]);
+  if(!n){msg.textContent='Le premier nombre est mal écrit.';return}
+  if(n.pmax>I-1||n.pmin<-D){msg.textContent='Ce nombre ne tient pas dans le tableau : ajoute des colonnes.';return}
+  const k=(f.length-1)*(/[:÷\/]/.test(m[2])?-1:1);
+  if(k< -D-n.pmin||k>I-1-n.pmax){msg.textContent='Le résultat ne tient pas dans le tableau : ajoute des colonnes.';return}
+  startPending(n,k);$('ans').focus();
+});
+$('fa').addEventListener('submit',e=>{
+  e.preventDefault();if(pending===null||busy)return;
+  const a=parse($('ans').value),fb=$('fb');
+  if(!a){fb.className='ko';fb.textContent='Écris un nombre.';return}
+  const target=parse(fmt(pending));
+  if(canon(a)===canon(target)){fb.className='ok';fb.textContent='Bravo, c’est juste !';endQuiz();shift(pending)}
+  else{fb.className='ko';fb.textContent='Pas encore… Regarde la place du chiffre des unités et réessaie.'}
+});
+document.querySelector('.views').onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;const v=b.dataset.v;
+  document.querySelectorAll('.views button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+  wrap.hidden=v==='t';$('tab').hidden=v==='g';
+  if(!wrap.hidden)requestAnimationFrame(fit);
+};
 
 build();setNumber('4,285');
 }
 </script>
-<script>(function(){if(document.referrer&&document.referrer.indexOf('christophejean13008.github.io/all/')>=0)return;fetch("https://boussoleebep-stats-default-rtdb.europe-west1.firebasedatabase.app/counts/glisse-nombre.json").then(function(r){return r.json();}).then(function(n){return fetch("https://boussoleebep-stats-default-rtdb.europe-west1.firebasedatabase.app/counts/glisse-nombre.json",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify((n||0)+1)});}).catch(function(){});})();</script>
 </body>
 </html>
