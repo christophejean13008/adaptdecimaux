@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glisse-nombre</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: outil de classe, clair, lisible au vidéoprojecteur
+   IDEA: le glisse-nombre en carton : bande orange qui coulisse derrière un tableau bleu fixe
+   PICTURE: le glisse-nombre lui-même, grand, au centre
+   COLOUR and TYPE: bleu ciel du tableau, orange de la bande, encre noire ; Montserrat
+   LAYOUT: opération en grand, glisse-nombre, puis commandes */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#13171c);--ink:light-dark(#2a2a2a,#eef1f4);--soft:light-dark(#6b7280,#9aa3ad);
+--frame:#9fcbe8;--cap:#4f86b5;--strip:#eb9a2b;--digit:#1d1d1d;--zero:#c0392b;--btn:light-dark(#eef5fb,#1f2a35);--line:light-dark(#d5e4f0,#2c3a48)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Montserrat,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:0 auto;padding:clamp(16px,3vw,40px) max(4vw,12px)}
+h1{font-size:20px;font-weight:600;margin:0 0 4px;color:var(--soft)}
+#eq{font-size:clamp(30px,6vw,64px);font-weight:400;min-height:1.3em;margin:10px 0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#eq .res{opacity:0;transition:opacity .4s}#eq .res.on{opacity:1}
+#eq .q{color:var(--soft)}
+#wrap{position:relative;width:100%;overflow:hidden;touch-action:pan-y}
+#stage{position:absolute;left:0;top:0;transform-origin:0 0}
+.frame{position:absolute;background:var(--frame);border-radius:18px;box-shadow:0 2px 0 rgba(0,0,0,.08)}
+.blk{position:absolute;background:var(--frame);z-index:2}
+.cap{position:absolute;background:var(--cap);z-index:2}
+.cap.t{background:linear-gradient(var(--cap) 75%,#3f7099)}
+.lbl{position:absolute;z-index:3;font-size:17px;font-weight:600;color:#2a2a2a;transform:rotate(-58deg);transform-origin:0 100%;white-space:nowrap;line-height:1.1}
+:root[data-theme=dark] .lbl{color:#e8eef3}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .lbl{color:#e8eef3}}
+#strip{position:absolute;z-index:1;background:var(--strip);cursor:grab;transition:transform 1.2s cubic-bezier(.45,0,.25,1);box-shadow:0 3px 6px rgba(0,0,0,.15)}
+#strip.drag{transition:none;cursor:grabbing}
+.cell{position:absolute;top:0;height:100%;display:flex;align-items:center;justify-content:center;font-weight:800;color:var(--digit);font-size:68px;transition:opacity .4s}
+.cell.dim{opacity:.28}
+.comma{position:absolute;z-index:4;font-weight:800;font-size:60px;color:var(--digit);line-height:1}
+.zero{position:absolute;z-index:3;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:68px;color:var(--zero);opacity:0;transform:scale(.4);transition:opacity .35s,transform .35s;pointer-events:none}
+.zero.on{opacity:1;transform:none}
+.panel{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:18px;margin-top:18px}
+.box{border:1px solid var(--line);border-radius:14px;padding:16px}
+.box h2{font-size:15px;margin:0 0 10px;font-weight:600;color:var(--soft)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,input,select{font:inherit;font-size:16px}
+button{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--btn);color:var(--ink);font-weight:600;cursor:pointer}
+button:hover{border-color:var(--cap)}button:disabled{opacity:.45;cursor:default}
+button.main{background:var(--strip);border-color:var(--strip);color:#1d1d1d}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--cap);outline-offset:2px}
+input[type=text]{min-height:44px;width:11em;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-weight:600}
+select{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 8px}
+label{font-size:15px}
+.ops{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#msg{min-height:1.5em;color:var(--zero);font-size:15px;margin-top:8px}
+.hint{font-size:14px;color:var(--soft);margin:10px 0 0}
+@media(prefers-reduced-motion:reduce){#strip,.zero,#eq .res{transition:none}}
+</style>
+</head>
+<body>
+<main>
+<h1>Glisse-nombre</h1>
+<div id="eq" aria-live="polite"></div>
+<div id="wrap"><div id="stage"></div></div>
+<div id="msg" role="status"></div>
+
+<div class="panel">
+  <div class="box">
+    <h2>Nombre</h2>
+    <form id="f" class="row">
+      <input type="text" id="num" value="4,285" inputmode="decimal" aria-label="Nombre décimal" autocomplete="off">
+      <button class="main" type="submit">Placer</button>
+      <button type="button" id="reset">Revenir au départ</button>
+    </form>
+    <p class="hint">Virgule ou point acceptés. On peut aussi faire glisser la bande à la souris ou au doigt, ou utiliser les flèches ← → du clavier.</p>
+  </div>
+  <div class="box">
+    <h2>Opérations</h2>
+    <div class="ops" id="ops"></div>
+  </div>
+  <div class="box">
+    <h2>Exemple à résoudre</h2>
+    <div class="row">
+      <button type="button" id="ex">Nouvel exemple</button>
+      <button type="button" class="main" id="show" disabled>Faire glisser</button>
+    </div>
+    <h2 style="margin-top:16px">Tableau</h2>
+    <div class="row">
+      <label>Colonnes entières <select id="ci"></select></label>
+      <label>décimales <select id="cd"></select></label>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <label><input type="checkbox" id="zeros" checked> Compléter avec des zéros</label>
+    </div>
+  </div>
+</div>
+</main>
+
+<script>
+{
+const NAMES={6:'Millions',5:'Centaines\nde milliers',4:'Dizaines\nde milliers',3:'Milliers',2:'Centaines',1:'Dizaines',0:'Unités',
+'-1':'Dixièmes','-2':'Centièmes','-3':'Millièmes','-4':'Dix-millièmes','-5':'Cent-millièmes','-6':'Millionièmes'};
+const P=88,W=62,CAP=24,OR=118,FT=12,FP=38,SM=80,LBL=118,C=24;
+let I=5,D=3;
+let num=null;      // {d:{p:digit}, pmax, pmin}
+let s=0, s0=0;     // décalage courant, décalage au départ
+let pending=null;  // exemple en attente
+let busy=false;
+const $=id=>document.getElementById(id);
+const stage=$('stage'),wrap=$('wrap'),eq=$('eq'),msg=$('msg');
+let strip, zeroEls={}, stageW=0, stageH=0;
+
+for(let i=1;i<=7;i++)$('ci').innerHTML+=`<option ${i==I?'selected':''}>${i}</option>`;
+for(let i=1;i<=6;i++)$('cd').innerHTML+=`<option ${i==D?'selected':''}>${i}</option>`;
+
+const ops=[[1,'× 10'],[2,'× 100'],[3,'× 1 000'],[-1,'÷ 10'],[-2,'÷ 100'],[-3,'÷ 1 000']];
+$('ops').innerHTML=ops.map(([k,t])=>`<button type="button" data-k="${k}">${t}</button>`).join('');
+
+const holeX=q=>SM+FP+(I-1-q)*P;      // bord gauche de la colonne de puissance q
+const orTop=()=>LBL+FT+CAP;
+
+function parse(str){
+  str=str.replace(/[\s  ]/g,'').replace('.',',');
+  if(!/^\d*(,\d*)?$/.test(str)||!/\d/.test(str))return null;
+  let [a,b='']=str.split(',');
+  a=a.replace(/^0+/,'');b=b.replace(/0+$/,'');
+  const d={};let pmax=0,pmin=0;
+  if(!a){d[0]=0}else{pmax=a.length-1;[...a].forEach((c,i)=>d[pmax-i]=+c)}
+  [...b].forEach((c,i)=>d[-1-i]=+c);
+  if(b)pmin=-b.length;
+  return {d,pmax,pmin};
+}
+function digitAt(q,sh){return num.d[q-sh]}
+function range(sh){return [Math.max(num.pmax+sh,0),Math.min(num.pmin+sh,0)]}
+// chiffres significatifs du résultat (sans zéros inutiles)
+function sig(sh){
+  let [hi,lo]=range(sh);
+  const v=q=>digitAt(q,sh)??0;
+  while(hi>0&&v(hi)===0)hi--;
+  while(lo<0&&v(lo)===0)lo++;
+  return [hi,lo];
+}
+function fmt(sh){
+  const [hi,lo]=sig(sh);let a='',b='';
+  for(let q=hi;q>=0;q--)a+=digitAt(q,sh)??0;
+  for(let q=-1;q>=lo;q--)b+=digitAt(q,sh)??0;
+  a=a.replace(/\B(?=(\d{3})+(?!\d))/g,' ');
+  return b?a+','+b:a;
+}
+const factor=k=>(10**Math.abs(k)).toString().replace(/\B(?=(\d{3})+(?!\d))/g,' ');
+const sMin=()=>-D-num.pmin, sMax=()=>I-1-num.pmax;
+
+function build(){
+  const N=I+D, frameW=2*FP+(N-1)*P+W, frameH=2*FT+2*CAP+OR;
+  stageW=frameW+2*SM; stageH=LBL+frameH+10;
+  let h=`<div class="frame" style="left:${SM}px;top:${LBL}px;width:${frameW}px;height:${frameH}px"></div>`;
+  const ot=orTop();
+  // blocs bleus qui masquent la bande entre les colonnes
+  h+=`<div class="blk" style="left:${SM}px;top:${ot}px;width:${FP}px;height:${OR}px"></div>`;
+  for(let q=I-1;q>=-D;q--){
+    const x=holeX(q);
+    h+=`<div class="cap t" style="left:${x}px;top:${ot-CAP}px;width:${W}px;height:${CAP}px"></div>`;
+    h+=`<div class="cap" style="left:${x}px;top:${ot+OR}px;width:${W}px;height:${CAP}px"></div>`;
+    const gw=q>-D?P-W:FP;
+    h+=`<div class="blk" style="left:${x+W}px;top:${ot}px;width:${gw}px;height:${OR}px"></div>`;
+    const lines=NAMES[q].split('\n');
+    h+=`<div class="lbl" style="left:${x+W/2+(lines.length>1?-4:4)}px;top:${LBL-28-(lines.length-1)*19}px">${lines.join('<br>')}</div>`;
+    h+=`<div class="zero" data-q="${q}" style="left:${x}px;top:${ot}px;width:${W}px;height:${OR}px">0</div>`;
+  }
+  h+=`<div class="comma" style="left:${holeX(0)+W+(P-W)/2-9}px;top:${ot+OR-44}px">,</div>`;
+  h+=`<div id="strip" style="left:0;top:${ot}px;width:${(2*C+1)*P}px;height:${OR}px"></div>`;
+  stage.innerHTML=h;
+  stage.style.width=stageW+'px';stage.style.height=stageH+'px';
+  strip=$('strip');
+  zeroEls={};stage.querySelectorAll('.zero').forEach(z=>zeroEls[z.dataset.q]=z);
+  strip.addEventListener('pointerdown',down);
+  strip.addEventListener('transitionend',e=>{if(e.target===strip&&e.propertyName==='transform')settled()});
+  fit();
+}
+function fit(){
+  const sc=Math.min(1,wrap.clientWidth/stageW);
+  stage.style.transform=`scale(${sc})`;wrap.style.height=stageH*sc+'px';
+}
+new ResizeObserver(fit).observe(wrap);
+
+function fillStrip(){
+  let h='';
+  for(let p=num.pmax;p>=num.pmin;p--)h+=`<div class="cell" data-p="${p}" style="left:${(C-p)*P}px;width:${P}px">${num.d[p]}</div>`;
+  strip.innerHTML=h;
+}
+const stripX=sh=>holeX(0)+W/2-C*P-P/2-sh*P;   // la cellule C-p arrive sous la colonne p+sh
+function place(sh,anim){
+  strip.style.transition=anim?'':'none';
+  strip.style.transform=`translateX(${stripX(sh)}px)`;
+  if(!anim){strip.offsetWidth;strip.style.transition='';}
+}
+function hideZeros(){Object.values(zeroEls).forEach(z=>z.classList.remove('on'));strip.querySelectorAll('.cell').forEach(c=>c.classList.remove('dim'))}
+function decorate(){
+  const [hi,lo]=sig(s);
+  strip.querySelectorAll('.cell').forEach(c=>{const q=+c.dataset.p+s;c.classList.toggle('dim',q>hi||q<lo)});
+  if(!$('zeros').checked)return;
+  for(let q=hi;q>=lo;q--)if(digitAt(q,s)===undefined&&zeroEls[q])zeroEls[q].classList.add('on');
+}
+function showEq(withRes){
+  const op=s-s0;
+  if(op===0){eq.innerHTML=`<span>${fmt(s0)}</span>`;return}
+  eq.innerHTML=`${fmt(s0)} ${op>0?'×':'÷'} ${factor(op)} <span class="res${withRes?' on':''}">= ${fmt(s)}</span>`;
+}
+function settled(){
+  busy=false;decorate();
+  const r=eq.querySelector('.res');if(r)r.classList.add('on');
+  lock(false);
+}
+function lock(b){
+  busy=b;document.querySelectorAll('#ops button,#reset,#ex').forEach(x=>x.disabled=b);
+  $('show').disabled=b||pending===null;
+  if(!b)document.querySelectorAll('#ops button').forEach(x=>{const t=s+ +x.dataset.k;x.disabled=t<sMin()||t>sMax()});
+}
+function shift(k,from){
+  msg.textContent='';
+  const t=s+k;
+  if(t<sMin()||t>sMax()){msg.textContent='Le résultat ne tient pas dans le tableau : ajoute des colonnes.';return}
+  s0=from??s; s=t; pending=null;
+  hideZeros();showEq(false);lock(true);
+  place(s,true);
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)settled();
+}
+function setNumber(str,keepMsg){
+  const n=parse(str);
+  if(!n){msg.textContent='Écris un nombre décimal, par exemple 38,24.';return false}
+  if(n.pmax>I-1||n.pmin<-D){msg.textContent=`Ce nombre ne tient pas dans le tableau (${I} colonnes entières, ${D} décimales).`;return false}
+  if(!keepMsg)msg.textContent='';
+  num=n;s=s0=0;pending=null;
+  fillStrip();hideZeros();place(0,false);decorate();showEq();lock(false);
+  return true;
+}
+
+// glisser à la main
+let drag=null;
+function down(e){
+  if(busy||!num)return;
+  drag={x:e.clientX,sc:stage.getBoundingClientRect().width/stageW,from:s};
+  strip.setPointerCapture(e.pointerId);strip.classList.add('drag');hideZeros();
+  strip.onpointermove=ev=>{
+    let dx=(ev.clientX-drag.x)/drag.sc;
+    const lo=(drag.from-sMax())*P, hi=(drag.from-sMin())*P;
+    dx=Math.max(lo,Math.min(hi,dx));drag.dx=dx;
+    strip.style.transform=`translateX(${stripX(drag.from)+dx}px)`;
+  };
+  strip.onpointerup=strip.onpointercancel=()=>{
+    strip.onpointermove=strip.onpointerup=strip.onpointercancel=null;
+    strip.classList.remove('drag');
+    const k=-Math.round((drag.dx||0)/P);drag=null;
+    if(k===0){place(s,true);decorate();return}
+    shift(k,s);
+  };
+}
+
+$('f').addEventListener('submit',e=>{e.preventDefault();setNumber($('num').value)});
+$('reset').onclick=()=>{if(!num)return;const from=s;if(from===0)return;shift(-from,from)};
+$('ops').onclick=e=>{const b=e.target.closest('button');if(b&&!busy)shift(+b.dataset.k)};
+$('zeros').onchange=()=>{hideZeros();decorate()};
+function resize(){
+  const ni=+$('ci').value,nd=+$('cd').value,cur=num?fmt(s):'4,285';
+  I=ni;D=nd;build();
+  if(!setNumber(cur,true)){num=null;strip.innerHTML='';eq.textContent='';}
+}
+$('ci').onchange=resize;$('cd').onchange=resize;
+document.addEventListener('keydown',e=>{
+  if(e.target.matches('input,select')||busy||!num)return;
+  if(e.key==='ArrowLeft'){e.preventDefault();shift(1)}
+  if(e.key==='ArrowRight'){e.preventDefault();shift(-1)}
+});
+
+// exemples aléatoires
+$('ex').onclick=()=>{
+  for(let tries=0;tries<200;tries++){
+    const len=2+Math.floor(Math.random()*3);
+    const top=Math.floor(Math.random()*Math.min(I,3));
+    let str='';
+    for(let i=0;i<len;i++){const p=top-i;let d=Math.floor(Math.random()*10);if(i===0||i===len-1)d=1+Math.floor(Math.random()*9);str+=(p===-1?',':'')+d}
+    const n=parse(str);
+    if(!n||n.pmax>I-1||n.pmin<-D)continue;
+    const k=[1,2,3,-1,-2,-3][Math.floor(Math.random()*6)];
+    if(k< -D-n.pmin||k>I-1-n.pmax)continue;
+    msg.textContent='';
+    num=n;s=s0=0;fillStrip();hideZeros();place(0,false);decorate();
+    $('num').value=fmt(0);
+    pending=k;
+    eq.innerHTML=`${fmt(0)} ${k>0?'×':'÷'} ${factor(k)} <span class="q">= ?</span>`;
+    lock(false);
+    return;
+  }
+};
+$('show').onclick=()=>{if(pending!==null&&!busy)shift(pending)};
+
+build();setNumber('4,285');
+}
+</script>
+</body>
+</html>
