@@ -296,5 +296,6 @@ $('show').onclick=()=>{if(pending!==null&&!busy)shift(pending)};
 build();setNumber('4,285');
 }
 </script>
+<script>(function(){if(document.referrer&&document.referrer.indexOf('christophejean13008.github.io/all/')>=0)return;fetch("https://boussoleebep-stats-default-rtdb.europe-west1.firebasedatabase.app/counts/glisse-nombre.json").then(function(r){return r.json();}).then(function(n){return fetch("https://boussoleebep-stats-default-rtdb.europe-west1.firebasedatabase.app/counts/glisse-nombre.json",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify((n||0)+1)});}).catch(function(){});})();</script>
 </body>
 </html>
