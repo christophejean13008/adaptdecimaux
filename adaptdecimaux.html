@@ -18,12 +18,20 @@
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Montserrat,system-ui,sans-serif;overflow-x:clip}
 main{max-width:1240px;margin:0 auto;padding:clamp(16px,3vw,40px) max(4vw,12px)}
-h1{font-size:20px;font-weight:600;margin:0 0 4px;color:var(--soft)}
+.top{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.top .sp{flex:1}
+.fsops{display:none;gap:6px;flex-wrap:wrap}
+#scene.fs{position:fixed;inset:0;z-index:50;background:var(--bg);padding:14px 24px;display:flex;flex-direction:column}
+#scene.fs .fsops{display:flex}
+#scene.fs #eq{font-size:clamp(36px,8vh,110px)}
+#scene.fs #wrap,#scene.fs #tab{flex:1 1 0;min-height:0}
+#scene.fs #tab table{height:100%}
 #eq{font-size:clamp(30px,6vw,64px);font-weight:400;min-height:1.3em;margin:10px 0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #eq .res{opacity:0;transition:opacity .4s}#eq .res.on{opacity:1}
 #eq .q{color:var(--soft)}
 #wrap{position:relative;width:100%;overflow:hidden;touch-action:pan-y}
 #stage{position:absolute;left:0;top:0;transform-origin:0 0}
+#wrap[hidden],#tab[hidden]{display:none}
 .frame{position:absolute;background:var(--frame);border-radius:18px;box-shadow:0 2px 0 rgba(0,0,0,.08)}
 .blk{position:absolute;background:var(--frame);z-index:2}
 .cap{position:absolute;background:var(--cap);z-index:2}
@@ -60,29 +68,50 @@ label{font-size:15px}
 #tab{margin-top:14px}
 #tab table{border-collapse:collapse;width:100%;min-width:520px;table-layout:fixed;color:#1d1d1d;background:#fff}
 #tab th,#tab td{border:2px solid #333;text-align:center}
-#tab th{background:#f3c6c1;font-weight:600;font-size:clamp(13px,1.8vw,20px);padding:8px 4px;line-height:1.15}
-#tab td{font-weight:800;font-size:clamp(26px,5vw,52px);height:1.8em}
+#tab th{background:#f3c6c1;font-weight:600;font-size:var(--th,clamp(13px,1.8vw,20px));padding:8px 4px;line-height:1.15}
+#tab td{font-weight:800;font-size:var(--tf,clamp(26px,5vw,52px));height:1.8em}
 #tab .cm{width:5%}
 #tab td.cm{vertical-align:bottom;padding-bottom:.15em}
 #tab .z{color:var(--zero)}
 #fb{min-height:1.5em;font-weight:600;margin-top:8px}
 #fb.ok{color:#1e8a4c}#fb.ko{color:var(--zero)}
 input.op{width:13em}
+/* écran large (ENI, TBI) : tout tient sans défiler */
+@media(min-width:900px) and (orientation:landscape){
+  main{max-width:1800px;height:100vh;height:100dvh;display:flex;flex-direction:column;padding:10px 24px}
+  #scene{flex:1;min-height:0;display:flex;flex-direction:column}
+  #eq{font-size:clamp(30px,6vh,64px);margin:4px 0}
+  #wrap,#tab{flex:1 1 0;min-height:0}
+  #tab{margin-top:8px}#tab table{height:100%}
+  .panel{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:6px}
+  .box{padding:10px 12px}.box h2{margin-bottom:6px}
+  .hint{display:none}#msg{margin-top:2px;min-height:1.2em}
+  .panel{align-items:start}.panel input[type=text]{width:8.5em}.panel input.op{width:9.5em}
+  .panel button,.panel input[type=text],.panel select{min-height:40px}
+  #tab{overflow:auto}#wrap{min-height:110px}
+  #fb{margin-top:4px}
+}
 @media(prefers-reduced-motion:reduce){#strip,.zero,#eq .res{transition:none}}
 </style>
 </head>
 <body>
 <main>
-<h1>Glisse-nombre</h1>
+<section id="scene">
+<div class="top">
 <div class="views" role="group" aria-label="Affichage">
   <button type="button" data-v="g" aria-pressed="true">Glisse-nombre</button>
   <button type="button" data-v="t" aria-pressed="false">Tableau</button>
   <button type="button" data-v="b" aria-pressed="false">Les deux</button>
 </div>
+<span class="sp"></span>
+<div class="fsops" id="fsops"></div>
+<button type="button" id="fs">Plein écran</button>
+</div>
 <div id="eq" aria-live="polite"></div>
 <div id="wrap"><div id="stage"></div></div>
 <div id="tab" class="scroll" hidden></div>
 <div id="msg" role="status"></div>
+</section>
 
 <div class="panel">
   <div class="box">
@@ -117,12 +146,11 @@ input.op{width:13em}
       <button type="button" id="ex">Nouvel exemple</button>
       <button type="button" class="main" id="show" disabled>Faire glisser</button>
     </div>
-    <h2 style="margin-top:16px">Tableau</h2>
-    <div class="row">
-      <label>Colonnes entières <select id="ci"></select></label>
-      <label>décimales <select id="cd"></select></label>
-    </div>
     <div class="row" style="margin-top:8px">
+      <label>Tableau : <select id="ci" aria-label="Colonnes entières"></select> entiers</label>
+      <label><select id="cd" aria-label="Colonnes décimales"></select> décimales</label>
+    </div>
+    <div class="row" style="margin-top:6px">
       <label><input type="checkbox" id="zeros" checked> Compléter avec des zéros</label>
     </div>
   </div>
@@ -147,7 +175,8 @@ for(let i=1;i<=7;i++)$('ci').innerHTML+=`<option ${i==I?'selected':''}>${i}</opt
 for(let i=1;i<=6;i++)$('cd').innerHTML+=`<option ${i==D?'selected':''}>${i}</option>`;
 
 const ops=[[1,'× 10'],[2,'× 100'],[3,'× 1 000'],[-1,'÷ 10'],[-2,'÷ 100'],[-3,'÷ 1 000']];
-$('ops').innerHTML=ops.map(([k,t])=>`<button type="button" data-k="${k}">${t}</button>`).join('');
+$('ops').innerHTML=ops.map(([k,t])=>`<button type="button" class="opb" data-k="${k}">${t}</button>`).join('');
+$('fsops').innerHTML=ops.map(([k,t])=>`<button type="button" class="opb" data-k="${k}">${t}</button>`).join('')+'<button type="button" class="main" id="show2" disabled>Faire glisser</button>';
 
 const holeX=q=>SM+FP+(I-1-q)*P;      // bord gauche de la colonne de puissance q
 const orTop=()=>LBL+FT+CAP;
@@ -211,11 +240,32 @@ function build(){
   strip.addEventListener('transitionend',e=>{if(e.target===strip&&e.propertyName==='transform')settled()});
   fit();
 }
+const scene=$('scene'),tab=$('tab'),mqFit=matchMedia('(min-width:900px) and (orientation:landscape)');
+const fitMode=()=>scene.classList.contains('fs')||mqFit.matches;
 function fit(){
-  const sc=Math.min(1,wrap.clientWidth/stageW);
-  stage.style.transform=`scale(${sc})`;wrap.style.height=stageH*sc+'px';
+  if(wrap.hidden)return;
+  const w=wrap.clientWidth;
+  if(fitMode()){
+    wrap.style.height='';
+    const h=wrap.clientHeight;
+    const sc=Math.max(.1,Math.min(w/stageW,h/stageH,scene.classList.contains('fs')?3:1.6));
+    stage.style.transform=`translate(${(w-stageW*sc)/2}px,${(h-stageH*sc)/2}px) scale(${sc})`;
+  }else{
+    const sc=Math.min(1,w/stageW);
+    stage.style.transform=`scale(${sc})`;wrap.style.height=stageH*sc+'px';
+  }
 }
-new ResizeObserver(fit).observe(wrap);
+function fitTable(){
+  if(tab.hidden)return;
+  if(!fitMode()){tab.style.removeProperty('--tf');tab.style.removeProperty('--th');return}
+  const h=tab.clientHeight,w=tab.clientWidth,n=I+D+.5;
+  const tf=Math.max(18,Math.min((h-70)/3.9,w/n*.7,170));
+  tab.style.setProperty('--tf',tf+'px');
+  tab.style.setProperty('--th',Math.max(13,Math.min(tf*.36,30))+'px');
+}
+const roW=new ResizeObserver(fit);roW.observe(wrap);
+const roT=new ResizeObserver(fitTable);roT.observe(tab);
+if(mqFit.addEventListener)mqFit.addEventListener('change',()=>{fit();fitTable()});
 
 function fillStrip(){
   let h='';
@@ -261,9 +311,9 @@ function settled(){
   lock(false);
 }
 function lock(b){
-  busy=b;document.querySelectorAll('#ops button,#reset,#ex').forEach(x=>x.disabled=b);
-  $('show').disabled=b||pending===null;
-  if(!b)document.querySelectorAll('#ops button').forEach(x=>{const t=s+ +x.dataset.k;x.disabled=t<sMin()||t>sMax()});
+  busy=b;document.querySelectorAll('.opb,#reset,#ex').forEach(x=>x.disabled=b);
+  $('show').disabled=$('show2').disabled=b||pending===null;
+  if(!b)document.querySelectorAll('.opb').forEach(x=>{const t=s+ +x.dataset.k;x.disabled=t<sMin()||t>sMax()});
 }
 function shift(k,from){
   msg.textContent='';
@@ -308,7 +358,7 @@ function down(e){
 
 $('f').addEventListener('submit',e=>{e.preventDefault();setNumber($('num').value)});
 $('reset').onclick=()=>{if(!num)return;const from=s;if(from===0)return;shift(-from,from)};
-$('ops').onclick=e=>{const b=e.target.closest('button');if(b&&!busy)shift(+b.dataset.k)};
+document.addEventListener('click',e=>{const b=e.target.closest('.opb');if(b&&!busy)shift(+b.dataset.k)});
 $('zeros').onchange=()=>{hideZeros();decorate();renderTable(!busy)};
 function resize(){
   const ni=+$('ci').value,nd=+$('cd').value,cur=num?fmt(s):'4,285';
@@ -337,7 +387,19 @@ $('ex').onclick=()=>{
     return;
   }
 };
-$('show').onclick=()=>{if(pending!==null&&!busy){endQuiz();shift(pending)}};
+$('show').onclick=$('show2').onclick=()=>{if(pending!==null&&!busy){endQuiz();shift(pending)}};
+function setFs(on){
+  scene.classList.toggle('fs',on);
+  $('fs').textContent=on?'Quitter le plein écran':'Plein écran';
+  try{
+    if(on&&scene.requestFullscreen&&!document.fullscreenElement)scene.requestFullscreen().catch(()=>{});
+    if(!on&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+  }catch(err){}
+  requestAnimationFrame(()=>{fit();fitTable()});
+}
+$('fs').onclick=()=>setFs(!scene.classList.contains('fs'));
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&scene.classList.contains('fs'))setFs(false)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&scene.classList.contains('fs'))setFs(false)});
 function startPending(n,k){
   msg.textContent='';
   num=n;s=s0=0;fillStrip();hideZeros();place(0,false);decorate();
